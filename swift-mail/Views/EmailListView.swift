@@ -32,6 +32,10 @@ struct EmailListView: View {
                 guard width >= Theme.Column.list.min else { return }
                 UserDefaults.standard.set(width, forKey: Self.widthKey)
             }
+            // `ideal` alone doesn't restore the width: on macOS the content
+            // column comes up narrower than both `ideal` and `min`, so the
+            // saved width is applied to the underlying divider directly.
+            .background(ListColumnWidthRestorer(width: idealWidth))
             .toolbar { listToolbar }
             .sheet(isPresented: $isSweeping) {
                 SweepView(store: store)
@@ -496,6 +500,71 @@ private struct EmailRow: View {
 
 /// Placeholder rows shown while the first page of a mailbox loads, so the
 /// column has structure instead of a lone spinner.
+/// Moves the divider on the trailing edge of the list column to the given
+/// width, once, when the list first appears in a window.
+/// `NavigationSplitView` on macOS is backed by an `NSSplitView`; SwiftUI only
+/// uses `navigationSplitViewColumnWidth`'s `ideal` when it first builds that
+/// split view, and in practice the content column ignored it, so the saved
+/// width never showed up on launch.
+private struct ListColumnWidthRestorer: NSViewRepresentable {
+    let width: Double
+
+    func makeNSView(context: Context) -> RestorerView {
+        RestorerView(width: width)
+    }
+
+    func updateNSView(_ nsView: RestorerView, context: Context) {}
+
+    final class RestorerView: NSView {
+        private let width: Double
+        private var hasRestored = false
+
+        init(width: Double) {
+            self.width = width
+            super.init(frame: .zero)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil, !hasRestored else { return }
+            // Wait for the current layout pass so the split view has its real
+            // size before the divider is moved.
+            DispatchQueue.main.async { [weak self] in
+                self?.restore()
+            }
+        }
+
+        private func restore() {
+            guard !hasRestored,
+                  let splitView = enclosingSplitView(),
+                  splitView.bounds.width > 0,
+                  let index = splitView.arrangedSubviews.firstIndex(where: { isDescendant(of: $0) }),
+                  index < splitView.arrangedSubviews.count - 1
+            else { return }
+
+            hasRestored = true
+            let column = splitView.arrangedSubviews[index]
+            splitView.setPosition(column.frame.minX + width, ofDividerAt: index)
+        }
+
+        private func enclosingSplitView() -> NSSplitView? {
+            var view = superview
+            while let current = view {
+                if let splitView = current as? NSSplitView {
+                    return splitView
+                }
+                view = current.superview
+            }
+            return nil
+        }
+    }
+}
+
 private struct SkeletonList: View {
     var body: some View {
         List {

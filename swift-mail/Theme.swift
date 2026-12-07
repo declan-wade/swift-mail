@@ -37,7 +37,7 @@ enum Theme {
     /// `(min, ideal)` pairs for `NavigationSplitView` column widths.
     enum Column {
         static let sidebar = (min: 180.0, ideal: 220.0)
-        static let list = (min: 280.0, ideal: 340.0)
+        static let list = (min: 280.0, ideal: 380.0)
         static let detail = (min: 420.0, ideal: 680.0)
     }
 
