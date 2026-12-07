@@ -64,13 +64,21 @@ struct AccountSetupView: View {
                     await saveAndConnect()
                 }
             } label: {
-                if isSaving {
-                    ProgressView()
-                        .controlSize(.small)
-                } else {
-                    Text("Connect")
+                Group {
+                    if isSaving {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Text("Connect")
+                    }
                 }
+                // A fixed minimum on the label, so the button doesn't shrink
+                // to the spinner's width while connecting.
+                .frame(minWidth: 72)
             }
+            // The large size macOS uses for the single primary action of a
+            // setup screen.
+            .controlSize(.large)
             .buttonStyle(.borderedProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(isSaving || sessionAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || bearerToken.isEmpty)

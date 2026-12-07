@@ -33,6 +33,9 @@ private struct MailHomeView: View {
     @Environment(\.openWindow) private var openWindow
     /// The message a forward is being started for, while the format is chosen.
     @State private var forwarding: EmailDetail?
+    /// Removing the account drops its credentials and cached mail, so it
+    /// asks first rather than happening on a single menu click.
+    @State private var confirmsRemoveAccount = false
     @AppStorage(SnoozePreferences.presetsKey) private var snoozePresetData: Data?
 
     var body: some View {
@@ -60,6 +63,23 @@ private struct MailHomeView: View {
                     }
                 }
             }
+            // The banners declare a slide-and-fade transition, but the store
+            // changes outside `withAnimation`, so without these they popped in
+            // and out instead.
+            .animation(.snappy, value: store.pendingSend == nil)
+            .animation(.snappy, value: store.backgroundErrorMessage == nil)
+        }
+        .confirmationDialog(
+            "Remove \(store.account?.displayName ?? "this account")?",
+            isPresented: $confirmsRemoveAccount
+        ) {
+            Button("Remove Account", role: .destructive) {
+                store.removeAccount()
+            }
+
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Its sign-in and the mail stored on this Mac are removed. Nothing is deleted from the server.")
         }
         .confirmationDialog(
             "Forward as Markdown or keep the original formatting?",
@@ -127,7 +147,8 @@ private struct MailHomeView: View {
                     systemImage: store.selectedEmail?.isUnread == false ? "envelope.badge" : "envelope.open"
                 )
             }
-            .help(store.selectedEmail?.isUnread == false ? "Mark as Unread" : "Mark as Read")
+            .help(store.selectedEmail?.isUnread == false ? "Mark as Unread (⇧⌘U)" : "Mark as Read (⇧⌘U)")
+            .keyboardShortcut("u", modifiers: [.command, .shift])
             .disabled(store.selectedEmail == nil || store.updatingReadStateEmailIDs.contains(store.selectedEmail?.id ?? ""))
 
             Button {
@@ -138,7 +159,8 @@ private struct MailHomeView: View {
                 Label("Flag", systemImage: store.selectedEmail?.isFlagged == true ? "flag.fill" : "flag")
                     .symbolEffect(.bounce, value: store.selectedEmail?.isFlagged)
             }
-            .help("Flag")
+            .help(store.selectedEmail?.isFlagged == true ? "Unflag (⇧⌘L)" : "Flag (⇧⌘L)")
+            .keyboardShortcut("l", modifiers: [.command, .shift])
             .tint(.orange)
             .disabled(store.selectedEmail == nil || store.updatingFlagEmailIDs.contains(store.selectedEmail?.id ?? ""))
 
@@ -298,8 +320,8 @@ private struct MailHomeView: View {
 
                 Divider()
 
-                Button("Remove Account", role: .destructive) {
-                    store.removeAccount()
+                Button("Remove Account\u{2026}", role: .destructive) {
+                    confirmsRemoveAccount = true
                 }
             } label: {
                 Label("Account", systemImage: "person.crop.circle")
@@ -372,6 +394,7 @@ private struct UndoSendBanner: View {
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
             .help("Dismiss. The message still sends.")
+            .accessibilityLabel("Dismiss")
         }
         .padding(.horizontal, Theme.Spacing.lg)
         .padding(.vertical, Theme.Spacing.sm)
@@ -406,6 +429,8 @@ private struct BackgroundErrorBanner: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
+            .help("Dismiss")
+            .accessibilityLabel("Dismiss")
         }
         .padding(.horizontal, Theme.Spacing.lg)
         .padding(.vertical, Theme.Spacing.sm)

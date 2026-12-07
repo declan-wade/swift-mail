@@ -131,6 +131,9 @@ private struct TagFilterBar: View {
                 .padding(.vertical, Theme.Spacing.xs)
                 .background(color.opacity(isOn ? 0.2 : 0), in: Capsule())
                 .overlay(Capsule().strokeBorder(color.opacity(isOn ? 0 : 0.25)))
+                // A transparent fill isn't hit-tested, so without this only
+                // the text of an unselected chip took the click, not its padding.
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .animation(Theme.Motion.hover, value: isOn)
@@ -183,18 +186,15 @@ private struct MailboxRow: View {
 
     var body: some View {
         Label {
-            HStack {
-                Text(mailbox.displayName)
-                Spacer()
-                if let unread = mailbox.unreadEmails, unread > 0 {
-                    Text(unread, format: .number)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
+            Text(mailbox.displayName)
+                .lineLimit(1)
         } icon: {
             Image(systemName: mailbox.iconName)
         }
+        // The system sidebar badge, as Mail and Finder use: it right-aligns
+        // and takes the selection's contrast colour, and hides itself at zero
+        // the way the hand-built caption text it replaces did.
+        .badge(mailbox.unreadEmails ?? 0)
         // On the row itself, so the same menu is there whether the row is read
         // from Favourites, Folders or the account's own mailboxes.
         .contextMenu {
