@@ -26,6 +26,10 @@ struct EmailListView: View {
     var body: some View {
         content
             .navigationTitle(store.selectedMailbox?.displayName ?? "Inbox")
+            // Mail's "N messages, N unread" under the title. Left off while a
+            // search or tag narrows the list, since the server's counts are
+            // for the whole folder and would contradict what is on screen.
+            .navigationSubtitle(mailboxSubtitle)
             .navigationSplitViewColumnWidth(min: Theme.Column.list.min, ideal: idealWidth)
             .onGeometryChange(for: Double.self) { $0.size.width } action: { width in
                 // A collapsed column reports a tiny width; don't save that.
@@ -181,6 +185,23 @@ struct EmailListView: View {
         } else {
             ContentUnavailableView.search(text: store.searchText)
         }
+    }
+
+    private var mailboxSubtitle: String {
+        guard let mailbox = store.selectedMailbox,
+              store.searchText.trimmingCharacters(in: .whitespaces).isEmpty,
+              store.activeTagID == nil,
+              let total = mailbox.totalEmails else {
+            return ""
+        }
+
+        let messages = "\(total.formatted()) message\(total == 1 ? "" : "s")"
+
+        guard let unread = mailbox.unreadEmails, unread > 0 else {
+            return messages
+        }
+
+        return "\(messages), \(unread.formatted()) unread"
     }
 
     /// Every selectable row in display order: each message followed by the
@@ -363,11 +384,15 @@ private struct EmailRow: View {
 
                     if isHovering {
                         quickActions
+                            .transition(.opacity)
                     } else if let receivedAt = email.receivedAt {
-                        Text(DateFormatter.mailShort.string(from: receivedAt))
+                        Text(Self.listDate(receivedAt))
                             .font(.caption)
+                            .monospacedDigit()
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
+                            .help(receivedAt.formatted(date: .complete, time: .shortened))
+                            .transition(.opacity)
                     }
                 }
 
@@ -414,6 +439,33 @@ private struct EmailRow: View {
         }
     }
 
+    /// The list's timestamp, as Mail shows it: the time for today, "Yesterday",
+    /// and a short date before that. The full date and time is in the
+    /// tooltip and in the reader header.
+    private static func listDate(_ date: Date) -> String {
+        let calendar = Calendar.current
+
+        if calendar.isDateInToday(date) {
+            return date.formatted(date: .omitted, time: .shortened)
+        }
+
+        if calendar.isDateInYesterday(date) {
+            return yesterday.string(from: date)
+        }
+
+        return date.formatted(date: .numeric, time: .omitted)
+    }
+
+    /// Relative formatting with no time style is what produces the localised
+    /// word "Yesterday" without hard-coding it.
+    private static let yesterday: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.doesRelativeDateFormatting = true
+        formatter.dateStyle = .short
+        formatter.timeStyle = .none
+        return formatter
+    }()
+
     /// Only the row standing for a conversation opens it; a message already
     /// inside one has nothing left to reveal.
     private var isExpandable: Bool {
@@ -430,6 +482,7 @@ private struct EmailRow: View {
             } else {
                 Image(systemName: "chevron.right")
                     .rotationEffect(.degrees(store.isExpanded(email) ? 90 : 0))
+                    .animation(Theme.Motion.hover, value: store.isExpanded(email))
             }
         }
         .buttonStyle(.plain)
@@ -475,12 +528,16 @@ private struct EmailRow: View {
                 Image(systemName: email.isFlagged ? "flag.fill" : "flag")
             }
             .foregroundStyle(.orange)
+            .help(email.isFlagged ? "Unflag" : "Flag")
+            .accessibilityLabel(email.isFlagged ? "Unflag" : "Flag")
 
             Button {
                 Task { await store.archive(emailID: email.id) }
             } label: {
                 Image(systemName: "archivebox")
             }
+            .help("Archive")
+            .accessibilityLabel("Archive")
 
             Button {
                 Task { await store.delete(emailID: email.id) }
@@ -488,6 +545,8 @@ private struct EmailRow: View {
                 Image(systemName: "trash")
             }
             .foregroundStyle(.red)
+            .help("Delete")
+            .accessibilityLabel("Delete")
         }
         .buttonStyle(.plain)
         .font(.callout)

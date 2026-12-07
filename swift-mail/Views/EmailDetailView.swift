@@ -388,6 +388,8 @@ private struct ConversationStrip: View {
         .padding(.horizontal, Theme.Spacing.sm)
         .padding(.vertical, Theme.Spacing.xs)
         .background(isSelected ? AnyShapeStyle(.selection) : AnyShapeStyle(.quaternary), in: Capsule())
+        // The whole capsule is the button, not just its text.
+        .contentShape(Capsule())
         .help(message.subjectLine)
     }
 }
@@ -438,9 +440,13 @@ private struct ReaderHeader: View {
                                 .lineLimit(2)
                         }
 
+                        // The full date, as Mail's header gives it: the list
+                        // already has the short form, and a relative "Today"
+                        // stops being right once the message is a day old.
                         if let receivedAt = email.receivedAt {
-                            Text(DateFormatter.mailShort.string(from: receivedAt))
+                            Text(receivedAt.formatted(date: .long, time: .shortened))
                                 .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
                         }
                     }
                     .font(.callout)
@@ -789,8 +795,10 @@ private struct SenderAvatar: View {
             Circle()
                 .fill(Color.accentColor.opacity(0.16))
 
+            // A step up from caption: two letters at caption size left most
+            // of the 36pt circle empty.
             Text(initials)
-                .font(.caption)
+                .font(.callout)
                 .fontWeight(.semibold)
                 .foregroundStyle(.tint)
         }
